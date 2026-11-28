@@ -1,0 +1,43 @@
+name: Build Brousu PC
+on:
+  push:
+    paths:
+      - 'brousu-pc.zip'
+      - '.github/workflows/pc.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Unpack project
+        run: python -c "import zipfile; zipfile.ZipFile('brousu-pc.zip').extractall('pc')"
+      - name: Icons and cloud config
+        run: |
+          pip install pillow
+          python pc/tools/prepare.py
+          if [ -f google-services.json ]; then
+            node -e "const g=require('./google-services.json');require('fs').writeFileSync('pc/firebase-config.json',JSON.stringify({apiKey:g.client[0].api_key[0].current_key,projectId:g.project_info.project_id}))"
+          fi
+      - name: Build exe
+        working-directory: pc
+        run: |
+          npm install --no-audit --no-fund
+          npx electron-builder --win portable --x64 --publish never
+      - name: Publish exe
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: pc-${{ github.run_number }}
+          name: Brousu PC ${{ github.run_number }}
+          files: pc/dist/Brousu-PC.exe
